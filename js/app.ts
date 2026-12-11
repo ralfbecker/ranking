@@ -14,7 +14,9 @@
  */
 
 import { EgwApp } from '../../api/js/jsapi/egw_app';
-import {et2_nextmatch, et2_nextmatch_sortheader} from "../../api/js/etemplate/et2_extension_nextmatch";
+import {et2_nextmatch} from "../../api/js/etemplate/et2_extension_nextmatch";
+import {Et2NextmatchSortableHeader} from "../../api/js/etemplate/Et2Nextmatch/Headers/SortableHeader";
+import {ET2_NEXTMATCH_SORT_EVENT, Et2NextmatchSortEventDetail} from "../../api/js/etemplate/Et2Nextmatch/Headers/events";
 import type {et2_button} from "../../api/js/etemplate/legacy-shims/et2_widget_button";
 import {et2_createWidget, et2_widget} from "../../api/js/etemplate/et2_core_widget";
 import {et2_textbox} from "../../api/js/etemplate/legacy-shims/et2_widget_textbox";
@@ -88,7 +90,7 @@ class RankingApp extends EgwApp
 				}
 				delete this.resultlist;
 				this._set_nextmacth_sort_headers();
-				let sort_widget = <et2_nextmatch_sortheader>this.et2.getWidgetById(this.content.nm.order);
+				let sort_widget = <Et2NextmatchSortableHeader>this.et2.getWidgetById(this.content.nm.order);
 				if (sort_widget) sort_widget.setSortmode(this.content.nm.sort.toLowerCase());
 				jQuery('#ranking-result-index').css('overflow-y', 'auto');	// init_topo switches to "hidden"
 				if (this.content.nm.show_result == 4)	// measurement
@@ -266,16 +268,24 @@ class RankingApp extends EgwApp
 	}
 
 	/**
-	 * This method sets nextmatch class for nextmatch_sortheaders
-	 * with "this" context in order to be able to call sortBy local
-	 * function by click on sortheaders.
+	 * This method wires up nextmatch_sortheaders to call sortBy on click,
+	 * since these headers are used standalone, not inside a real nextmatch.
 	 */
 	_set_nextmacth_sort_headers()
 	{
 		const self = this;
-		this.et2.iterateOver(function(_widget){
-			_widget.setNextmatch(self);
-		}, window, et2_nextmatch_sortheader);
+		this.et2.iterateOver(function(_widget : Et2NextmatchSortableHeader & { _rankingSortWired? : boolean })
+		{
+			// called repeatedly on the same widgets (eg. after re-opening the edit dialog),
+			// only wire the click handler once per widget
+			if (_widget._rankingSortWired) return;
+			_widget._rankingSortWired = true;
+
+			_widget.addEventListener(ET2_NEXTMATCH_SORT_EVENT, function(event : CustomEvent<Et2NextmatchSortEventDetail>)
+			{
+				self.sortBy(event.detail.id, undefined);
+			});
+		}, window, Et2NextmatchSortableHeader);
 	}
 
 	/**
@@ -367,13 +377,13 @@ class RankingApp extends EgwApp
 	 */
 	sortBy(_order, _sort)
 	{
-		const sort_widget = <et2_nextmatch_sortheader>this.et2.getWidgetById(_order);
+		const sort_widget = <Et2NextmatchSortableHeader>this.et2.getWidgetById(_order);
 		if (sort_widget)
 		{
 			const content = this.et2._inst.widgetContainer.getArrayMgr('content').data;
 			if (content.nm.order && content.nm.order != _order)
 			{
-				const old_sort_widget = <et2_nextmatch_sortheader>this.et2.getWidgetById(content.nm.order);
+				const old_sort_widget = <Et2NextmatchSortableHeader>this.et2.getWidgetById(content.nm.order);
 				old_sort_widget.setSortmode('none');
 				content.nm.order = _order;
 				content.nm.sort = 'DESC';
